@@ -33,8 +33,20 @@ class CliTests(unittest.TestCase):
             self.assertIn("dry-run", out)
             code, out = run_cli("run", "--workspace", ws)
             self.assertEqual(code, 0, out)
-            self.assertIn("done", out)
+            self.assertIn("awaiting-result", out)
             code, out = run_cli("status", "--workspace", ws)
+            self.assertIn("awaiting-result: 1", out)
+            self.assertIn("done: 0", out)
+            code, out = run_cli("complete", "--workspace", ws, "hello-1")
+            self.assertEqual(code, 1, out)
+            result = Path(ws) / "results" / "hello-1.md"
+            result.write_text("Hello!", encoding="utf-8")
+            code, out = run_cli("complete", "--workspace", ws, "hello-1")
+            self.assertEqual(code, 0, out)
+            self.assertEqual(result.read_text(), "Hello!")
+            self.assertTrue((Path(ws) / "results/receipts/hello-1.md").is_file())
+            code, out = run_cli("status", "--workspace", ws)
+            self.assertIn("awaiting-result: 0", out)
             self.assertIn("done: 1", out)
             code, out = run_cli("doctor", "--workspace", ws)
             self.assertEqual(code, 0, out)
@@ -56,7 +68,8 @@ class CliTests(unittest.TestCase):
             code, out = run_cli("approve", "--workspace", ws, "wipe-1")
             self.assertEqual(code, 0, out)
             code, out = run_cli("run", "--workspace", ws)
-            self.assertIn("done", out)
+            self.assertIn("awaiting-result", out)
+            self.assertTrue((Path(ws) / "awaiting-result/wipe-1.md").exists())
 
 
 if __name__ == "__main__":

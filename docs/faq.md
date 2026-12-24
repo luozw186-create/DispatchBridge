@@ -30,6 +30,12 @@ v0.1; use one runner per workspace.
 No telemetry, no network requests of its own. Configured CLI agents do
 whatever they normally do.
 
+**When is a manual task done?**
+After the assistant returns its work, save it as `results/<id>.md`.
+Review the acceptance criteria and run `dispatchbridge complete <id>`.
+The task stays in `awaiting-result` if a configured verifier fails.
+
 **How do I see what happened yesterday?**
-`dispatchbridge status`, `results/<id>.md`, and `audit.jsonl` — one JSON
+`dispatchbridge status`, the artifact in `results/<id>.md`, the final
+receipt in `results/receipts/<id>.md`, and `audit.jsonl` — one JSON
 object per event, easy to grep or feed to your own tools.

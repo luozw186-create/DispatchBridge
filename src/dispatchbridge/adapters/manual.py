@@ -22,18 +22,20 @@ class ManualAdapter(Adapter):
         prompts_dir = Path(workspace) / "prompts"
         prompts_dir.mkdir(parents=True, exist_ok=True)
         prompt_path = prompts_dir / f"{task.id}.prompt.md"
-        prompt_path.write_text(
-            f"# Task {task.id}: {task.title}\n\n"
-            f"Assignee: {task.assignee}\n\n"
-            f"## Instructions\n\n{task.body.strip()}\n\n"
-            f"## Acceptance criteria\n\n{task.acceptance}\n\n"
-            "When finished, report what you did and how it meets the "
-            "acceptance criteria.\n",
-            encoding="utf-8",
-        )
+        # Do not replace a prompt from an earlier handoff.
+        with prompt_path.open("x", encoding="utf-8") as prompt:
+            prompt.write(
+                f"# Task {task.id}: {task.title}\n\n"
+                f"Assignee: {task.assignee}\n\n"
+                f"## Instructions\n\n{task.body.strip()}\n\n"
+                f"## Acceptance criteria\n\n{task.acceptance}\n\n"
+                "When finished, report what you did and how it meets the "
+                "acceptance criteria.\n",
+            )
         return AdapterResult(
             ok=True,
             summary=f"prompt written to prompts/{prompt_path.name}; "
-                    "paste it into the assigned assistant app",
+                    f"paste it into the assigned assistant app, return results/{task.id}.md, "
+                    f"then human-review and run dispatchbridge complete {task.id}",
             duration_ms=int((time.monotonic() - start) * 1000),
         )

@@ -23,14 +23,18 @@ DispatchBridge makes the handoff a file protocol instead:
 - **Guard before execution**: field validation, assignee allowlist, path
   fence, and dangerous actions (delete / send / payment / system) always
   wait for human approval. A task file cannot approve itself.
-- **State machine on disk**: `inbox → claimed → running → done / failed /
-  needs-approval`, claimed by atomic rename, deduplicated by content hash.
+- **State machine on disk**: `inbox → claimed → running → done / failed`
+  (manual handoffs pass through `awaiting-result`; gated tasks wait in
+  `needs-approval`), claimed by atomic rename, deduplicated by content hash
+  and task ID.
 - **Adapters**: `manual` writes a ready-to-paste prompt for desktop-app
   assistants; `command` runs any CLI agent from an argv template
   (never a shell string, task content is never shell-concatenated).
-- **Results + audit**: `results/<id>.md` per task and an append-only
-  `audit.jsonl`. An optional owner-configured verify command decides
-  pass/fail, so an agent does not grade its own work.
+- **Results + audit**: `results/<id>.md` holds a returned artifact;
+  `results/receipts/<id>.md` records the final outcome, separately from
+  that artifact. Manual handoffs need explicit human acceptance; an
+  optional owner-configured verify command must also pass. All transitions
+  go into append-only `audit.jsonl`.
 
 It is deliberately not an orchestrator, not a kanban board, and not a
 terminal multiplexer. It only does dispatch, guarding, and acceptance.
@@ -50,13 +54,17 @@ dispatchbridge new --id hello-1 --assignee assistant \
   --action research \
   --body "Summarize the fictional notes in notes/meeting.md."
 dispatchbridge run --dry-run   # see what would happen, change nothing
-dispatchbridge run             # manual adapter writes prompts/hello-1.prompt.md
+dispatchbridge run             # writes prompts/hello-1.prompt.md; awaiting-result
 dispatchbridge status
 dispatchbridge doctor
 ```
 
-Paste `prompts/hello-1.prompt.md` into your desktop assistant, or configure
-a CLI agent in `dispatchbridge.json`:
+Paste `prompts/hello-1.prompt.md` into your desktop assistant. Save its
+returned work as `results/hello-1.md`, review it against the acceptance
+criteria, then run `dispatchbridge complete hello-1` yourself. Only then
+can the task become `done`; any configured verifier must also pass.
+
+Alternatively, configure a CLI agent in `dispatchbridge.json`:
 
 ```json
 {
@@ -79,7 +87,7 @@ dispatchbridge new --id cleanup-1 --assignee assistant --action delete \
   --body "Delete the fictional draft files."
 dispatchbridge run            # -> needs-approval, nothing executed
 dispatchbridge approve cleanup-1
-dispatchbridge run            # now it runs
+dispatchbridge run            # now it hands off; manual completion is still required
 ```
 
 See [examples/minimal](examples/minimal) for a copy-and-run workspace and

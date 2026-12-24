@@ -53,7 +53,8 @@ def check_relative_path(value: str) -> str | None:
 
 def validate_task(task: Task,
                   allowed_assignees: set[str] | None = None,
-                  approved_hashes: set[str] | None = None) -> GuardResult:
+                  approved_hashes: set[str] | None = None,
+                  expected_id: str | None = None) -> GuardResult:
     result = GuardResult()
     approved_hashes = approved_hashes or set()
 
@@ -61,11 +62,13 @@ def validate_task(task: Task,
         if not str(getattr(task, name, "")).strip():
             result.errors.append(f"missing required field: {name}")
 
-    if task.id and not ID_PATTERN.match(task.id):
+    if task.id and not ID_PATTERN.fullmatch(task.id):
         result.errors.append(
             "id must match [A-Za-z0-9][A-Za-z0-9._-]{0,63} and contain no path separators")
     if ".." in task.id:
         result.errors.append("id must not contain '..'")
+    if expected_id is not None and task.id != expected_id:
+        result.errors.append("task id must match the file name")
 
     if allowed_assignees is not None and task.assignee \
             and task.assignee not in allowed_assignees:

@@ -28,6 +28,11 @@ honest that no guard makes an untrusted task safe.
    exit codes, and durations — never environment variables or
    credentials. DispatchBridge stores no credentials and makes no
    network requests of its own.
+7. **Separate artifacts from receipts.** Bridge-written receipts are
+   confined to `results/receipts/`; rejection receipts use their own
+   names, and existing output is not replaced by a rejected or duplicate
+   task. Manual handoff is not completion: a person must accept the
+   returned artifact and any configured verifier must pass.
 
 ## Limits
 

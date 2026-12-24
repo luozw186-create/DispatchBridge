@@ -16,15 +16,18 @@ from ..schema import Task
 from . import Adapter, AdapterResult
 
 
-def build_argv(template: list, task: Task, workspace: Path) -> list[str]:
+def build_argv(template: list, task: Task, workspace: Path,
+               task_path: Path | None = None) -> list[str]:
     if not isinstance(template, list) or not template \
             or not all(isinstance(part, str) for part in template):
         raise ValueError("agent 'argv' must be a non-empty list of strings")
+    workspace = Path(workspace).resolve()
     values = {
         "{task_id}": task.id,
         "{title}": task.title,
         "{assignee}": task.assignee,
-        "{task_file}": str(Path(workspace) / "running" / f"{task.id}.md"),
+        "{task_file}": str(task_path.resolve() if task_path is not None
+                           else workspace / "running" / f"{task.id}.md"),
         "{result_file}": str(Path(workspace) / "results" / f"{task.id}.md"),
         "{workspace}": str(workspace),
     }

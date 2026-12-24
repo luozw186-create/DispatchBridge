@@ -18,6 +18,12 @@ ACTIONS = ("research", "write", "code", "review", "other",
 DANGEROUS_ACTIONS = frozenset({"delete", "send", "payment", "system"})
 APPROVAL_VALUES = ("auto", "required")
 ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+def valid_task_id(value: str) -> bool:
+    return bool(ID_PATTERN.fullmatch(value)) and ".." not in value
+
+
 DEFAULT_TIMEOUT = 600
 MAX_TIMEOUT = 86400
 

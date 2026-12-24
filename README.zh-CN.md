@@ -20,13 +20,16 @@ DispatchBridge 把交接变成文件协议：
 - **执行前先守门**：字段校验、执行者白名单、路径围栏；危险动作
   （删除 / 对外发送 / 支付 / 系统设置）一律等人工批准，任务文件不能
   自己批准自己。
-- **状态机落在磁盘上**：`inbox → claimed → running → done / failed /
-  needs-approval`，原子改名领取，内容哈希去重。
+- **状态机落在磁盘上**：`inbox → claimed → running → done / failed`，
+  手工交接进入 `awaiting-result`（待回传），需批准的任务进入
+  `needs-approval`。原子改名领取，按任务 ID 及内容哈希去重。
 - **适配器**：`manual` 生成可直接粘贴的提示词文件，覆盖桌面 App 型
   助手；`command` 用 argv 模板调用任意 CLI agent（永不拼 shell 字符串，
   任务内容不进 shell）。
-- **结果与审计**：每单一份 `results/<id>.md`，加只追加的
-  `audit.jsonl`；可选的验收命令由工作区主人配置，agent 不能自己判自己过。
+- **结果与审计**：`results/<id>.md` 保存交付物，
+  `results/receipts/<id>.md` 独立保存最终回执，所有状态变化追加到
+  `audit.jsonl`。手工交接需要人工确认验收；如果主人配置了验收命令，
+  还必须通过命令验证。
 
 它故意不做编排器、不做看板、不做终端聚合，只做派工、守门与验收。
 
@@ -45,16 +48,20 @@ dispatchbridge new --id hello-1 --assignee assistant \
   --action research \
   --body "Summarize the fictional notes in notes/meeting.md."
 dispatchbridge run --dry-run   # 只看会发生什么，不改任何文件
-dispatchbridge run             # manual 适配器生成 prompts/hello-1.prompt.md
+dispatchbridge run             # 生成 prompts/hello-1.prompt.md，状态为待回传
 dispatchbridge status
 dispatchbridge doctor
 ```
 
-把 `prompts/hello-1.prompt.md` 粘贴到桌面助手里即可；也可以在
-`dispatchbridge.json` 里配置 CLI agent（示例见英文 README）。
+把 `prompts/hello-1.prompt.md` 粘贴到桌面助手，收到实际交付物后保存为
+`results/hello-1.md`，对照验收标准检查，再由人运行
+`dispatchbridge complete hello-1`。如果配置了验收命令，该命令也必须
+通过，任务才会变成 `done`。也可以在 `dispatchbridge.json` 里配置
+CLI agent（示例见英文 README）。
 
 危险动作会等你批准：`dispatchbridge run` 先把它放进 needs-approval，
-你确认后 `dispatchbridge approve <id>`，再 `run` 才执行。
+你确认后 `dispatchbridge approve <id>`，再 `run` 才执行或交接；
+人工批准动作不等于验收，手工交接仍需回传和确认。
 
 示例见 [examples/minimal](examples/minimal) 与
 [examples/multi-ai-workspace](examples/multi-ai-workspace)

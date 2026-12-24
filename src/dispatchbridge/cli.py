@@ -1,4 +1,4 @@
-"""Command line interface: init / new / validate / run / status / doctor / approve."""
+"""Command line interface: init / new / validate / run / status / doctor / approve / complete."""
 
 from __future__ import annotations
 
@@ -10,9 +10,9 @@ from pathlib import Path
 from . import __version__
 from .audit import append_audit
 from .guard import validate_task
-from .runner import run_workspace
+from .runner import complete_manual, run_workspace
 from .schema import Task, TaskParseError, parse_task_file, render_task
-from .state import STATES, Workspace
+from .state import STATES, StateError, Workspace
 
 
 def _ws(args) -> Workspace:
@@ -59,7 +59,7 @@ def cmd_validate(args) -> int:
     path = Path(args.file)
     try:
         task = parse_task_file(path)
-    except (TaskParseError, OSError) as exc:
+    except (TaskParseError, OSError, UnicodeError) as exc:
         print(f"invalid: {exc}")
         return 1
     allowed = None
@@ -68,7 +68,8 @@ def cmd_validate(args) -> int:
         ws = _ws(args)
         allowed = ws.allowed_assignees()
         approved = ws.approved_hashes()
-    guard = validate_task(task, allowed_assignees=allowed, approved_hashes=approved)
+    guard = validate_task(task, allowed_assignees=allowed, approved_hashes=approved,
+                          expected_id=path.stem)
     if not guard.valid:
         for error in guard.errors:
             print(f"invalid: {error}")
@@ -83,8 +84,12 @@ def cmd_validate(args) -> int:
 
 def cmd_run(args) -> int:
     ws = _ws(args)
-    ws.ensure_layout()
-    outcomes = run_workspace(ws, dry_run=args.dry_run, only_task=args.task)
+    try:
+        ws.ensure_layout()
+        outcomes = run_workspace(ws, dry_run=args.dry_run, only_task=args.task)
+    except (OSError, StateError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     if not outcomes:
         print("inbox is empty; nothing to run")
         return 0
@@ -95,6 +100,16 @@ def cmd_run(args) -> int:
         if outcome.status in ("failed", "invalid", "duplicate"):
             exit_code = 1
     return exit_code
+
+
+def cmd_complete(args) -> int:
+    try:
+        outcome = complete_manual(_ws(args), args.task_id)
+    except (OSError, StateError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(f"{outcome.task_id}: {outcome.status} — {outcome.detail}")
+    return 0 if outcome.status == "done" else 1
 
 
 def cmd_status(args) -> int:
@@ -212,6 +227,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--workspace", default=".")
     p.add_argument("task_id")
     p.set_defaults(func=cmd_approve)
+
+    p = sub.add_parser("complete", help="human-accept a returned manual result after verification")
+    p.add_argument("--workspace", default=".")
+    p.add_argument("task_id")
+    p.set_defaults(func=cmd_complete)
 
     p = sub.add_parser("doctor", help="check workspace and config")
     p.add_argument("--workspace", default=".")

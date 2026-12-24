@@ -10,15 +10,17 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from uuid import uuid4
 
-from .schema import parse_task_file
+from .schema import parse_task_file, valid_task_id
 
-STATES = ("inbox", "claimed", "running", "done", "failed", "needs-approval")
+STATES = ("inbox", "claimed", "running", "awaiting-result", "done", "failed", "needs-approval")
 
 TRANSITIONS = {
     "inbox": {"claimed", "failed", "needs-approval"},
     "claimed": {"running", "failed"},
-    "running": {"done", "failed"},
+    "running": {"awaiting-result", "done", "failed"},
+    "awaiting-result": {"done", "failed"},
     "needs-approval": {"inbox", "failed"},
     "done": set(),
     "failed": {"inbox"},
@@ -49,6 +51,17 @@ class Workspace:
     @property
     def results_dir(self) -> Path:
         return self.root / "results"
+
+    def output_dir(self, *parts: str, create: bool = False) -> Path:
+        """Bridge-owned output directories must not follow symlinks."""
+        directory = self.root
+        for part in ("results", *parts):
+            directory = directory / part
+            if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+                raise StateError(f"unsafe output directory: {part}")
+            if create:
+                directory.mkdir(exist_ok=True)
+        return directory
 
     @property
     def prompts_dir(self) -> Path:
@@ -85,19 +98,26 @@ class Workspace:
         return sorted(p for p in directory.glob("*.md") if p.is_file())
 
     def find_task(self, task_id: str) -> tuple[str, Path] | None:
+        if not valid_task_id(task_id):
+            return None
         for state in STATES:
             candidate = self.state_dir(state) / f"{task_id}.md"
-            if candidate.exists():
+            if candidate.exists() or candidate.is_symlink():
                 return state, candidate
         return None
 
-    def move(self, task_path: Path, to_state: str) -> Path:
+    def move(self, task_path: Path, to_state: str, *, preserve_conflict: bool = False) -> Path:
         from_state = Path(task_path).parent.name
         if to_state not in TRANSITIONS.get(from_state, set()):
             raise StateError(f"illegal transition: {from_state} -> {to_state}")
         destination = self.state_dir(to_state) / Path(task_path).name
-        if destination.exists():
-            raise StateError(f"destination already exists: {destination.name} in {to_state}")
+        if destination.exists() or destination.is_symlink():
+            if preserve_conflict and to_state == "failed":
+                # A rejected duplicate must never replace a previous failure.
+                while destination.exists() or destination.is_symlink():
+                    destination = self.state_dir("failed") / f"rejected-{uuid4().hex}.md"
+            else:
+                raise StateError(f"destination already exists: {destination.name} in {to_state}")
         os.rename(task_path, destination)  # atomic on the same filesystem
         return destination
 
@@ -106,13 +126,15 @@ class Workspace:
         hashes: dict[str, str] = {}
         for state in STATES:
             for path in self.list_tasks(state):
-                if exclude is not None and path.resolve() == Path(exclude).resolve():
+                if path.is_symlink() or (exclude is not None and path == exclude):
                     continue
                 try:
                     task = parse_task_file(path)
                 except Exception:
                     continue
-                hashes.setdefault(task.content_hash, task.id or path.stem)
+                # Invalid filenames cannot poison a valid task in the inbox.
+                if task.id == path.stem:
+                    hashes.setdefault(task.content_hash, task.id)
         return hashes
 
     # -- human approvals (out-of-band, keyed by content hash) -----------

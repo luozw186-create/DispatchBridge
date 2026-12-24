@@ -47,18 +47,24 @@ are not part of the format.
 ## Lifecycle
 
 ```
-inbox ──guard──▶ claimed ──▶ running ──▶ done
-  │                              └─────▶ failed
-  ├─ invalid / duplicate ──────────────▶ failed
-  └─ dangerous / approval: required ───▶ needs-approval ──approve──▶ inbox
+inbox ──guard──▶ claimed ──▶ running ─────────────▶ done / failed (command)
+  │                            └─ manual ─▶ awaiting-result ──complete──▶ done
+  ├─ invalid / duplicate ────────────────────────▶ failed
+  └─ dangerous / approval: required ─────────────▶ needs-approval ──approve──▶ inbox
 ```
 
 - Claiming is an atomic rename, so concurrent runners cannot take the
   same task twice.
-- A task whose content hash matches an existing task is rejected as a
-  duplicate, so restarts do not re-execute finished work.
-- Results land in `results/<id>.md`; every transition is appended to
+- A task whose ID or content hash matches existing work is rejected as a
+  duplicate. Existing output names are never reused by a new dispatch.
+- Artifacts live in `results/<id>.md`; final receipts live in
+  `results/receipts/<id>.md`. Rejections have independent receipts in
+  `results/receipts/rejected/`. Every transition is appended to
   `audit.jsonl`.
+- A manual handoff only creates a prompt and a pending state. Return
+  a non-empty artifact, check its criteria, then run
+  `dispatchbridge complete <id>`. A configured verifier must pass
+  before the task moves to `done`.
 - `dispatchbridge approve <id>` records a human approval against the
   task's exact content hash and requeues it. Editing the task afterwards
   changes the hash and the approval no longer applies.
